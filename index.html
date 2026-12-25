@@ -2,20 +2,25 @@
 <style>*{box-sizing:border-box}body{margin:0;display:grid;min-height:100dvh;place-items:center;background:radial-gradient(#f7fcff,#c3e3f7);color:#ffe6a3;font:16px KaiTi,serif}form{width:min(88vw,390px);text-align:center;border:4px solid #dbab53;background:radial-gradient(at 25% 12%,#d6372e,#971822);padding:38px 26px 18px;outline:1px solid #ffe49b;outline-offset:-12px;box-shadow:3px 16px 28px #39262240}h1{letter-spacing:.12em}input,button{display:block;margin:14px auto;border:0;border-radius:5px;padding:14px;width:92%;font:inherit;text-align:center;background:#fff7e3;color:#8a1717}button{background:linear-gradient(115deg,#e9b455,#fff2b0,#efbf66);font-weight:bold;cursor:pointer}small{display:block;min-height:32px}</style>
 <form>✦　♡　✦<h1>一封生日来信</h1><input aria-label="打开密码" type=password required autocomplete=off placeholder="请输入打开密码"><button>拆开贺卡</button><small role=status></small></form>
 <script>
+let cached
+function preload(){return cached??=fetch('./card-v2.bin').then(r=>{if(!r.ok)throw Error();return r.arrayBuffer()}).catch(()=>{cached=null;return null})}
+preload()
+
 document.querySelector('form').onsubmit=async e=>{
 e.preventDefault()
 const f=e.target,b=f.querySelector('button'),m=f.querySelector('small'),v=f.querySelector('input')
 b.disabled=true
 try{
 m.textContent='正在打开信封…'
-const res=await fetch('./letter.bin')
-if(!res.ok)throw Error()
-const a=new Uint8Array(await res.arrayBuffer()),k=await crypto.subtle.importKey('raw',new TextEncoder().encode(v.value),'PBKDF2',false,['deriveKey'])
+const raw=await preload();if(!raw)throw Error()
+const a=new Uint8Array(raw),k=await crypto.subtle.importKey('raw',new TextEncoder().encode(v.value),'PBKDF2',false,['deriveKey'])
 const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:a.slice(0,16),iterations:900000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['decrypt'])
 let data
 try{data=await crypto.subtle.decrypt({name:'AES-GCM',iv:a.slice(16,28)},key,a.subarray(28))}catch{m.textContent='密码不对，请再试一次';v.select();return}
 const html=await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
-v.value='';document.open();document.write(html);document.close()
+let promise
+window.getVoices=()=>promise??=fetch('./voices-v2.bin').then(r=>r.arrayBuffer()).then(buf=>crypto.subtle.decrypt({name:'AES-GCM',iv:buf.slice(16,28)},key,buf.slice(28))).then(buf=>new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).json()).catch(()=>{promise=null;return null})
+v.value='';document.open();document.write(html);document.close();window.getVoices()
 }catch{m.textContent='加载失败，请用新版浏览器重试'}finally{b.disabled=false}
 }
 </script></html>
